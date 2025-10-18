@@ -1,0 +1,23 @@
+{
+  "protein_pdb": "protein_solvated.pdb",
+  "fragment_pdb": "benzene.pdb",
+  "fragment_xml": "benzene.xml",
+  "adams_b": 0.5,
+  "n_ghosts": 50,
+  "switching_time": 1.0,
+  "n_prop": 50,
+  "nmoves": 1000,
+  "mdpermove": 5000,
+  "equil_time": 2.0,
+  "equil_moves": 150,
+  "target_temp": 298.0,
+  "timestep": 2.0,
+  "friction_coeff": 1.0,
+  "hmr": false,
+  "protein_constraint": "flat_bottom",
+  "fb_force_constant": 10.0,
+  "fb_radius": 1.5,
+  "checkpoint_interval": 100,
+  "output_dir": "output",
+  "log_level": "INFO"
+}

@@ -1,0 +1,238 @@
+╔══════════════════════════════════════════════════════════════════════════════╗
+║            GCNCMC Sphere Sampler - Quick Start Guide                         ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+SCRIPT: openmm_gcncmc_sphere.py
+VERSION: 1.0.0
+
+DIFFERENCE FROM SYSTEM SAMPLER:
+- System sampler: Inserts fragments ANYWHERE in the entire simulation box
+- Sphere sampler: Inserts fragments ONLY within a defined spherical region
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 1. BASIC USAGE - Fixed Sphere Center                                        │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+python openmm_gcncmc_sphere.py protein.pdb fragment.pdb fragment.xml \
+    --B 0.5 \
+    --sphere-centre 10.0 15.0 20.0 \
+    --sphere-radius 8.0
+
+# --sphere-centre X Y Z : Coordinates of sphere center in Angstroms
+# --sphere-radius : Radius of sampling sphere in Angstroms (default: 5.0)
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 2. BASIC USAGE - Dynamic Sphere Center (Reference Atoms)                    │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+python openmm_gcncmc_sphere.py protein.pdb fragment.pdb fragment.xml \
+    --B 0.5 \
+    --reference-atoms '[{"name": "CA", "resname": "LIG", "resid": "123"}]' \
+    --sphere-radius 8.0
+
+# Sphere center will be calculated from specified reference atoms
+# Useful for binding site sampling or when protein moves during simulation
+
+Reference atom format (JSON list of dictionaries):
+- Required keys: "name", "resname"
+- Optional keys: "resid", "chain"
+- Multiple atoms: center of geometry will be used
+
+Examples:
+  # Single atom
+  --reference-atoms '[{"name": "CA", "resname": "LIG", "resid": "123"}]'
+
+  # Multiple atoms (center of geometry)
+  --reference-atoms '[{"name": "CA", "resname": "ALA", "resid": "42"},
+                       {"name": "CA", "resname": "VAL", "resid": "45"}]'
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 3. TYPICAL PRODUCTION RUN                                                    │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+# Sampling around binding site with fixed center
+python openmm_gcncmc_sphere.py \
+    protein_solvated.pdb \
+    benzene.pdb \
+    benzene.xml \
+    --B 0.5 \
+    --sphere-centre 15.0 20.0 25.0 \
+    --sphere-radius 10.0 \
+    --nmoves 2000 \
+    --mdpermove 5000 \
+    --hmr \
+    --protein-constraint flat_bottom \
+    --fb-force-constant 10.0 \
+    --fb-radius 1.5 \
+    --checkpoint-interval 100
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 4. RECOMMENDED SPHERE RADIUS                                                 │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+Binding site sampling:
+  --sphere-radius 8.0 to 12.0    # Typical binding pocket
+
+Larger cavity:
+  --sphere-radius 15.0 to 20.0   # For larger cavities or allosteric sites
+
+Small pocket:
+  --sphere-radius 5.0 to 8.0     # Tight binding sites
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 5. FINDING SPHERE CENTER COORDINATES                                         │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+Using PyMOL:
+1. Load your protein: load protein.pdb
+2. Click on an atom in the binding site
+3. Read coordinates from PyMOL info panel
+4. Use those as --sphere-centre X Y Z
+
+Using VMD:
+1. Load your protein
+2. Select binding site atoms: "resid 42 and name CA"
+3. Extensions > Analysis > RMSD Calculator > Show center coordinates
+4. Use center coordinates as --sphere-centre X Y Z
+
+Using Python/MDTraj:
+import mdtraj as md
+traj = md.load('protein.pdb')
+site_atoms = traj.topology.select('resid 42 and name CA')
+center = traj.xyz[0, site_atoms, :].mean(axis=0) * 10  # Convert nm to Å
+print(f"--sphere-centre {center[0]:.1f} {center[1]:.1f} {center[2]:.1f}")
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 6. OUTPUT FILES (Same as System Sampler)                                    │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+protein_fragment_B0p50_20250930_143052/
+├── checkpoints/
+├── snapshots/                     # 100 snapshots from second half
+├── *_final.pdb
+├── *_production.dcd               # Aligned trajectory (ghosts removed)
+├── *_gcncmc.log
+├── *_state.log
+├── main.log
+└── results.json
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 7. USING JSON CONFIG                                                         │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+Create sphere_config.json:
+{
+  "protein_pdb": "protein_solvated.pdb",
+  "fragment_pdb": "benzene.pdb",
+  "fragment_xml": "benzene.xml",
+  "adams_b": 0.5,
+  "sphere_centre": [15.0, 20.0, 25.0],
+  "sphere_radius": 10.0,
+  "nmoves": 2000,
+  "protein_constraint": "flat_bottom",
+  "hmr": true
+}
+
+Or with reference atoms:
+{
+  "protein_pdb": "protein_solvated.pdb",
+  "fragment_pdb": "benzene.pdb",
+  "fragment_xml": "benzene.xml",
+  "adams_b": 0.5,
+  "reference_atoms": [
+    {"name": "CA", "resname": "LIG", "resid": "123"}
+  ],
+  "sphere_radius": 10.0,
+  "nmoves": 2000
+}
+
+Run:
+python openmm_gcncmc_sphere.py --json-config sphere_config.json
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 8. ALL SPHERE-SPECIFIC PARAMETERS                                           │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+--sphere-radius FLOAT           # Radius in Angstroms (default: 5.0)
+--sphere-centre X Y Z          # Fixed center coordinates in Angstroms
+--reference-atoms JSON         # Dynamic center from atom selection
+
+IMPORTANT: Must specify EITHER --sphere-centre OR --reference-atoms (not both)
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 9. ALL OTHER PARAMETERS (Same as System Sampler)                            │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+--B 0.5                          # Adams B value
+--nmoves 2000                    # Number of GCNCMC moves
+--mdpermove 5000                 # MD steps between moves
+--hmr                            # Hydrogen mass repartitioning
+--protein-constraint flat_bottom # Protein restraints
+--checkpoint-interval 100        # Checkpoint frequency
+--extract-snapshots              # Extract snapshots (default: True)
+--n-snapshots 100                # Number of snapshots
+
+See full help:
+python openmm_gcncmc_sphere.py --help
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 10. WHEN TO USE SPHERE vs SYSTEM SAMPLER                                    │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+USE SPHERE SAMPLER when:
+✓ Studying specific binding sites
+✓ Investigating ligand binding in a defined pocket
+✓ Reducing computational cost (fewer insertion attempts in bulk solvent)
+✓ Focusing sampling on region of interest
+✓ Analyzing site-specific fragment binding
+
+USE SYSTEM SAMPLER when:
+✓ Exploring multiple potential binding sites
+✓ Discovering unknown binding sites
+✓ Studying fragment distribution throughout protein
+✓ No a priori knowledge of binding location
+✓ Screening for cryptic pockets
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 11. TROUBLESHOOTING                                                          │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+ERROR: "Must specify either --sphere-centre or --reference-atoms"
+  → You forgot to specify the sphere center
+  → Use --sphere-centre X Y Z or --reference-atoms '[...]'
+
+Low acceptance rate with sphere sampler:
+  → Increase sphere radius (more space for insertions)
+  → Increase switching time: --switching-time 2.0
+  → Check if sphere overlaps with protein (fragments can't insert there)
+
+Very few fragments inserted (N stays near 0):
+  → Sphere might be too small or inside protein
+  → Check sphere placement with visualization
+  → Increase sphere radius or adjust center
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 12. EXAMPLE WORKFLOWS                                                        │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+Workflow 1: Binding site exploration with known coordinates
+1. Identify binding site coordinates from crystal structure
+2. Run sphere sampler with fixed center around binding site
+3. Analyze fragment occupancy in snapshots
+
+Workflow 2: Dynamic sphere following ligand
+1. Set reference atoms to ligand heavy atom
+2. Sphere moves with ligand during simulation
+3. Sample fragments near ligand at all times
+
+Workflow 3: Multiple site comparison
+1. Run sphere sampler at site A
+2. Run sphere sampler at site B
+3. Run system sampler for whole protein
+4. Compare fragment occupancy and binding preferences
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║ For detailed documentation, see:                                            ║
+║   - GCNCMC_USER_GUIDE.md (system sampler documentation)                     ║
+║   - python openmm_gcncmc_sphere.py --help                                   ║
+╚══════════════════════════════════════════════════════════════════════════════╝

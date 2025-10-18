@@ -1,0 +1,166 @@
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                  GCNCMC Fragment Insertion - Quick Start                     ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+SCRIPT: openmm_gcncmc_production.py
+VERSION: 1.0.0
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 1. BASIC USAGE                                                               │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+python openmm_gcncmc_production.py protein.pdb fragment.pdb fragment.xml --B 0.5
+
+Output directory: protein_fragment_B0p50_20250930_143052/
+                  └─────┘ └──────┘ └────┘ └──────────────┘
+                  protein fragment B value    timestamp
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 2. KEY PARAMETERS                                                            │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+--B 0.5                    # Adams B value (controls occupancy)
+--nmoves 1000              # Number of GCNCMC moves
+--mdpermove 5000          # MD steps between moves
+--hmr                     # Use hydrogen mass repartitioning (faster)
+--protein-constraint      # zero_mass or flat_bottom
+--checkpoint-interval 100 # Save checkpoint every N moves
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 3. PROTEIN CONSTRAINTS                                                       │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+# Frozen protein (recommended for initial tests)
+--protein-constraint zero_mass
+
+# Flexible protein with restraints (recommended for production)
+--protein-constraint flat_bottom \
+--fb-force-constant 10.0 \
+--fb-radius 1.5
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 4. PRODUCTION RUN EXAMPLE                                                    │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+python openmm_gcncmc_production.py \
+    lysozyme_solvated.pdb \
+    benzene.pdb \
+    benzene.xml \
+    --B 0.5 \
+    --nmoves 2000 \
+    --mdpermove 5000 \
+    --hmr \
+    --protein-constraint flat_bottom \
+    --fb-force-constant 10.0 \
+    --fb-radius 1.5 \
+    --checkpoint-interval 100
+
+Creates: lysozyme_benzene_B0p50_20250930_143052/
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 5. OUTPUT FILES                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+output_dir/
+├── checkpoints/                    # Periodic checkpoints
+│   └── *_restart_info.json        # For restarting
+├── snapshots/                     # Trajectory snapshots (100 frames)
+│   ├── snapshot_0001.pdb
+│   ├── snapshot_0002.pdb
+│   └── ...
+├── *_final.pdb                    # Final structure
+├── *_production.dcd               # Trajectory (aligned, ghosts removed)
+├── *_gcncmc.log                   # GCNCMC statistics
+├── *_state.log                    # Energy, temperature, etc.
+├── main.log                       # Main script log
+└── results.json                   # Summary JSON
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 6. MONITORING                                                                │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+# Watch main log
+tail -f output/lysozyme_benzene_B0p50_*/main.log
+
+# Check acceptance rate (aim for 20-40%)
+grep "acceptance" output/lysozyme_benzene_B0p50_*/*_gcncmc.log | tail -1
+
+# Check current N (number of fragments)
+grep "N=" output/lysozyme_benzene_B0p50_*/main.log | tail -5
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 7. USING JSON CONFIG                                                         │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+# Create config.json
+{
+  "protein_pdb": "protein.pdb",
+  "fragment_pdb": "fragment.pdb",
+  "fragment_xml": "fragment.xml",
+  "adams_b": 0.5,
+  "nmoves": 2000,
+  "protein_constraint": "flat_bottom"
+}
+
+# Run
+python openmm_gcncmc_production.py --json-config config.json
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 8. RESTART FROM CHECKPOINT                                                   │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+python openmm_gcncmc_production.py \
+    --restart output/protein_fragment_B0p50_20250930_143052/checkpoints/restart_info.json
+
+Note: Full restart not yet implemented, shows saved state locations
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 9. SNAPSHOT EXTRACTION                                                       │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+# Snapshots are automatically extracted from second half of trajectory
+# 100 evenly-spaced frames saved to snapshots/ directory
+
+# Disable snapshot extraction
+python openmm_gcncmc_production.py protein.pdb fragment.pdb fragment.xml \
+    --B 0.5 --no-snapshots
+
+# Extract more snapshots
+python openmm_gcncmc_production.py protein.pdb fragment.pdb fragment.xml \
+    --B 0.5 --n-snapshots 200
+
+# Extract from entire trajectory
+python openmm_gcncmc_production.py protein.pdb fragment.pdb fragment.xml \
+    --B 0.5 --snapshot-start-fraction 0.0
+
+# Use standalone script for existing trajectory
+python extract_snapshots.py output/lysozyme_benzene_B0p50_*/
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 10. TROUBLESHOOTING                                                          │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+Low acceptance rate (<10%):
+  --switching-time 2.0        # Increase from 1.0
+  --B 0.3                     # Decrease B value
+
+System explosion:
+  --protein-constraint zero_mass   # Freeze protein
+  # Check force field parameters
+
+High protein drift:
+  --fb-force-constant 15.0    # Tighter restraints
+  --fb-radius 1.0             # Smaller radius
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 11. MORE HELP                                                                │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+python openmm_gcncmc_production.py --help
+cat GCNCMC_USER_GUIDE.md
+cat IMPLEMENTATION_SUMMARY.md
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║ Directory naming: protein_fragment_B{value}_{YYYYMMDD}_{HHMMSS}            ║
+║ Example: lysozyme_benzene_B0p50_20250930_143052                             ║
+╚══════════════════════════════════════════════════════════════════════════════╝
